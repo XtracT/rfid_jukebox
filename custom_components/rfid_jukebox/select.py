@@ -1,43 +1,39 @@
 """Select platform for RFID Jukebox."""
-import logging
+from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN
+from . import JukeboxConfigEntry, RFIDJukebox
+from .const import MediaType
+from .entity import JukeboxEntity
 
-_LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    entry: JukeboxConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the select platform from a config entry."""
-    jukebox = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([MediaTypeSelect(jukebox)])
+    async_add_entities([MediaTypeSelect(entry.runtime_data)])
 
-class MediaTypeSelect(SelectEntity):
-    """Representation of a Select entity for choosing media type."""
 
-    def __init__(self, jukebox):
+class MediaTypeSelect(JukeboxEntity, SelectEntity):
+    """Type of the media to map."""
+
+    _attr_options = [media_type.value for media_type in MediaType]
+
+    def __init__(self, jukebox: RFIDJukebox) -> None:
         """Initialize the select entity."""
-        self._jukebox = jukebox
-        self._jukebox.media_type_entity = self
-        self._attr_name = "RFID Jukebox Media Type"
-        self._attr_unique_id = f"{DOMAIN}_media_type"
-        self._attr_icon = "mdi:music-box-outline"
-        self._attr_options = ["playlist", "folder"]
-        self._attr_current_option = "folder"
+        super().__init__(jukebox, "media_type", "Media type", "mdi:music-box-outline")
+
+    @property
+    def current_option(self) -> str:
+        """Return the media type."""
+        return self._jukebox.draft.type.value
 
     async def async_select_option(self, option: str) -> None:
-        """Change the selected option."""
-        self._attr_current_option = option
-        self.async_write_ha_state()
-
-    def update_option(self, option: str):
-        """Update the selected option from the jukebox."""
-        self._attr_current_option = option
+        """Change the media type."""
+        self._jukebox.draft.type = MediaType(option)
         self.async_write_ha_state()

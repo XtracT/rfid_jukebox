@@ -1,94 +1,74 @@
 """Config flow for RFID Jukebox."""
-import logging
-from typing import Any, Dict, Optional
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
 
 import voluptuous as vol
-from homeassistant import config_entries
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import (
-    DOMAIN,
-    CONF_TAG_SENSOR,
-    CONF_MEDIA_PLAYER,
-    CONF_MA_FILESYSTEM,
+from .const import CONF_MA_FILESYSTEM, CONF_MEDIA_PLAYER, CONF_TAG_SENSOR, DOMAIN
+from .helpers import get_config
+
+SETTINGS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_TAG_SENSOR): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["sensor", "input_text"]),
+        ),
+        vol.Required(CONF_MEDIA_PLAYER): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="media_player"),
+        ),
+        vol.Optional(CONF_MA_FILESYSTEM): str,
+    }
 )
 
-_LOGGER = logging.getLogger(__name__)
 
-class RFIDJukeboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class RFIDJukeboxConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for RFID Jukebox."""
 
     VERSION = 1
-    CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_POLL
 
-    async def async_step_user(self, user_input: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Handle the initial step."""
-        errors: Dict[str, str] = {}
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Set up one jukebox. Run it again for each extra one."""
         if user_input is not None:
-            # TODO: Validate user input
-            return self.async_create_entry(title="RFID Jukebox", data=user_input)
+            # A sensor in two entries would play each tag twice
+            self._async_abort_entries_match({CONF_TAG_SENSOR: user_input[CONF_TAG_SENSOR]})
+            player = self.hass.states.get(user_input[CONF_MEDIA_PLAYER])
+            title = player.name if player else user_input[CONF_MEDIA_PLAYER]
+            return self.async_create_entry(title=title, data=user_input)
 
-        return self.async_show_form(
-            step_id="user",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_TAG_SENSOR): selector.EntitySelector(
-                        selector.EntitySelectorConfig(domain=["sensor", "input_text"]),
-                    ),
-                    vol.Required(CONF_MEDIA_PLAYER): selector.EntitySelector(
-                        selector.EntitySelectorConfig(domain="media_player"),
-                    ),
-                    vol.Optional(CONF_MA_FILESYSTEM): str,
-                }
-            ),
-            errors=errors,
-            description_placeholders=None,
-        )
+        return self.async_show_form(step_id="user", data_schema=SETTINGS_SCHEMA)
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> config_entries.OptionsFlow:
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """Get the options flow for this handler."""
         return RFIDJukeboxOptionsFlowHandler()
 
 
-class RFIDJukeboxOptionsFlowHandler(config_entries.OptionsFlow):
+class RFIDJukeboxOptionsFlowHandler(OptionsFlow):
     """Handle an options flow for RFID Jukebox."""
 
-    def __init__(self) -> None:
-        """Initialize options flow."""
-        """No longer needed following 25.12+
-        self.config_entry = config_entry"""
-
-    async def async_step_init(self, user_input: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def async_step_init(
+        self, user_input: Mapping[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Manage the options."""
-        errors: Dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            return self.async_create_entry(data=user_input)
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_TAG_SENSOR,
-                        default=self.config_entry.data.get(CONF_TAG_SENSOR),
-                    ): selector.EntitySelector(
-                        selector.EntitySelectorConfig(domain=["sensor", "input_text"]),
-                    ),
-                    vol.Required(
-                        CONF_MEDIA_PLAYER,
-                        default=self.config_entry.data.get(CONF_MEDIA_PLAYER),
-                    ): selector.EntitySelector(
-                        selector.EntitySelectorConfig(domain="media_player"),
-                    ),
-                    vol.Optional(
-                        CONF_MA_FILESYSTEM,
-                        default=self.config_entry.data.get(CONF_MA_FILESYSTEM),
-                    ): str,
-                }
+            data_schema=self.add_suggested_values_to_schema(
+                SETTINGS_SCHEMA, get_config(self.config_entry)
             ),
-            errors=errors,
-            description_placeholders=None,
         )
