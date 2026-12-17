@@ -1,19 +1,19 @@
 substitutions:
-  name: rfid-jukebox
-  friendly_name: Owlblox 
+  name: margueribox
+  friendly_name: margueribox
   task_stack_in_psram: "true" # important to disable this for non-S3 model
   pn532_sclk: GPIO12 # Louder ESP32  - CLK
   pn532_miso: GPIO13 # Louder ESP32  - MISO
   pn532_mosi: GPIO11 # Louder ESP32  - MOSI
   pn532_cs: GPIO10 # Louder ESP32  - MOSI
-  encoder_a_pin: GPIO5   # CLK to Louder ESP32  - RST
-  encoder_b_pin: GPIO6   # CLK to Louder ESP32  - INT
-  encoder_btn: GPIO39 # Louder ESP32 - Labeled Pin 39 in Rev J4, 
-  btn_prev_pin: GPIO21   # <- wire this button to GND + this GPIO
-  btn_next_pin: GPIO7   # <- wire this button to GND + this GPIO
-  ma_entity: media_player.owlbox-ma # CHANGE THIS
+  encoder_a_pin: GPIO5 # CLK to Louder ESP32  - RST
+  encoder_b_pin: GPIO6 # CLK to Louder ESP32  - INT
+  encoder_btn: GPIO39 # Louder ESP32 - Labeled Pin 39 in Rev J4,
+  btn_prev_pin: GPIO21 # <- wire this button to GND + this GPIO
+  btn_next_pin: GPIO7 # <- wire this button to GND + this GPIO
+  ma_entity: media_player.margueribox # CHANGE THIS
   default_volume: "0.5"
-  
+
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
@@ -31,7 +31,7 @@ esphome:
 esp32:
   board: esp32-s3-devkitc-1
   variant: ESP32S3
-  flash_size: 16MB
+  flash_size: 8MB # Louder-ESP32-S3 is an N8R8 module
   framework:
     type: esp-idf
     version: recommended
@@ -47,24 +47,19 @@ esp32:
       CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY: "y"
 
       CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: "y"
-      CONFIG_MBEDTLS_SSL_PROTO_TLS1_3: "y"  # TLS1.3 support isn't enabled by default in IDF 5.1.5
+      CONFIG_MBEDTLS_SSL_PROTO_TLS1_3: "y" # TLS1.3 support isn't enabled by default in IDF 5.1.5
 
 # Enable logging
 logger:
   level: DEBUG
-  
+
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-#  ap:
-#    ssid: "$name Hotspot"
-#    password: !secret esphome_ap_password
-  power_save_mode: none   # lowers latency/jitter for streaming
-  manual_ip:
-    static_ip: 192.168.1.160
-    gateway: 192.168.1.1
-    subnet: 255.255.255.0
-    dns1: 192.168.1.1
+  #  ap:
+  #    ssid: "$name Hotspot"
+  #    password: !secret esphome_ap_password
+  power_save_mode: none # lowers latency/jitter for streaming
 
 captive_portal:
 
@@ -85,7 +80,7 @@ psram:
 
 external_components:
   - source: github://mrtoy-me/esphome-tas5805m@main
-    components: [ tas5805m ]
+    components: [tas5805m]
     refresh: 60s
   # - source: github://c-MM/esphome-snapclient
   #   components: [ snapclient ]
@@ -96,7 +91,7 @@ globals:
     type: float
   - id: tag_present
     type: bool
-    initial_value: 'false'
+    initial_value: "false"
 i2c:
   sda: GPIO8
   scl: GPIO9
@@ -107,12 +102,12 @@ i2c:
 audio_dac:
   - platform: tas5805m
     id: tas5805m_dac
-    enable_pin: GPIO17  # Physical pin connected to PWDN pin
-    dac_mode: BTL       # 'BTL' / Bridge Tied Load - 2Ch Stereo, or 'PBTL' / Parallel Bridge Tied Load - 1Ch Mono (double power)
-    mixer_mode: STEREO  # STEREO, STEREO_INVERSE, MONO, LEFT, RIGHT
-    analog_gain: -9db   # Startup Gain or Output voltage swing - pick based on the power supply voltage: https://github.com/sonocotta/esp32-tas5805m-dac?tab=readme-ov-file#digital-volume-and-analog-gain
-    volume_max: -12dB    # Max HA volume mapping to Digital Volume control, goes as high as +24dB, but not recommend going much above 0 dB, risking to cause clipping on high volume
-    volume_min: -60db   # Min HA volume mapping to Digital Volume control, goes as low as -103dB, but prefer to set higher to have a reasonable volume range
+    enable_pin: GPIO17 # Physical pin connected to PWDN pin
+    dac_mode: BTL # 'BTL' / Bridge Tied Load - 2Ch Stereo, or 'PBTL' / Parallel Bridge Tied Load - 1Ch Mono (double power)
+    mixer_mode: STEREO # STEREO, STEREO_INVERSE, MONO, LEFT, RIGHT
+    analog_gain: -9db # Startup Gain or Output voltage swing - pick based on the power supply voltage: https://github.com/sonocotta/esp32-tas5805m-dac?tab=readme-ov-file#digital-volume-and-analog-gain
+    volume_max: -12dB # Max HA volume mapping to Digital Volume control, goes as high as +24dB, but not recommend going much above 0 dB, risking to cause clipping on high volume
+    volume_min: -60db # Min HA volume mapping to Digital Volume control, goes as low as -103dB, but prefer to set higher to have a reasonable volume range
     update_interval: 5s # How often fault registers are read and cleared
 
 i2s_audio:
@@ -154,7 +149,7 @@ speaker:
     id: media_spk_resampling_input
     task_stack_in_psram: ${task_stack_in_psram}
     output_speaker: media_spk_mixer_input
-    
+
   - platform: resampler
     id: announcement_spk_resampling_input
     task_stack_in_psram: ${task_stack_in_psram}
@@ -172,11 +167,11 @@ media_player:
     media_pipeline:
       speaker: media_spk_resampling_input
       num_channels: 2
-      format: NONE   
+      format: NONE
     announcement_pipeline:
       speaker: announcement_spk_resampling_input
       num_channels: 1
-      format: NONE   
+      format: NONE
 
     files:
       id: startup_sync_sound
@@ -195,15 +190,15 @@ media_player:
             switch.is_off: enable_louder
           then:
             switch.turn_on: enable_louder
-          
+
       - lambda: id(current_volume) = id(tas5805m_dac).volume();
 
       - mixer_speaker.apply_ducking:
-            id: media_spk_mixer_input
-            decibel_reduction: 40
-            duration: 0.0s
+          id: media_spk_mixer_input
+          decibel_reduction: 40
+          duration: 0.0s
       - wait_until:
-            media_player.is_announcing:
+          media_player.is_announcing:
       - delay: 0.75s
       - lambda: id(tas5805m_dac).set_volume(id(announce_volume).state / 100);
 
@@ -211,9 +206,9 @@ media_player:
           not:
             media_player.is_announcing:
       - mixer_speaker.apply_ducking:
-            id: media_spk_mixer_input
-            decibel_reduction: 0
-            duration: 1.0s
+          id: media_spk_mixer_input
+          decibel_reduction: 0
+          duration: 1.0s
       - lambda: id(tas5805m_dac).set_volume(id(current_volume));
 
 switch:
@@ -301,20 +296,20 @@ sensor:
     on_clockwise:
       - if:
           condition:
-            lambda: 'return !id(louder_mediaplayer).is_muted();'
+            lambda: "return !id(louder_mediaplayer).is_muted();"
           then:
             - media_player.volume_up:
                 id: louder_mediaplayer
     on_anticlockwise:
       - if:
           condition:
-            lambda: 'return !id(louder_mediaplayer).is_muted();'
+            lambda: "return !id(louder_mediaplayer).is_muted();"
           then:
             - media_player.volume_down:
                 id: louder_mediaplayer
   - platform: wifi_signal
     name: "${friendly_name} Wifi Signal"
-    update_interval: 60s  # Serves as heartbeat to avoid disconnection to MA
+    update_interval: 60s # Serves as heartbeat to avoid disconnection to MA
 
 ### Faults registers read directly from TAS5805M
 # TODO: Over Temperature Warning -> reduce volume automatically before it goes into shutdown
@@ -358,7 +353,7 @@ binary_sensor:
     on_press:
       - if:
           condition:
-            lambda: 'return id(tag_present);'
+            lambda: "return id(tag_present);"
           then:
             - homeassistant.action:
                 action: media_player.media_previous_track
@@ -377,14 +372,14 @@ binary_sensor:
     on_press:
       - if:
           condition:
-            lambda: 'return id(tag_present);'
+            lambda: "return id(tag_present);"
           then:
             - homeassistant.action:
                 action: media_player.media_next_track
                 data:
                   entity_id: ${ma_entity}
-                  
-### Add pin to use the built in rotary endcoder button
+
+  ### Add pin to use the built in rotary endcoder button
   - platform: gpio
     name: "${friendly_name} Encoder Button"
     pin:
@@ -422,8 +417,8 @@ interval:
       - if:
           condition:
             - binary_sensor.is_on: over_temperature_warning
-            - lambda: 'return (id(louder_mediaplayer).volume != 0.0f);'
-            - lambda: 'return !(id(louder_mediaplayer).is_muted());'
+            - lambda: "return (id(louder_mediaplayer).volume != 0.0f);"
+            - lambda: "return !(id(louder_mediaplayer).is_muted());"
           then:
             - media_player.volume_down
 
@@ -452,7 +447,7 @@ pn532_spi:
       - lambda: id(tag_present) = true;
       - text_sensor.template.publish:
           id: rfid_tag_uid
-          state: !lambda 'return x;'
+          state: !lambda "return x;"
 
   on_tag_removed:
     then:
@@ -460,4 +455,3 @@ pn532_spi:
       - text_sensor.template.publish:
           id: rfid_tag_uid
           state: "Unknown"
-

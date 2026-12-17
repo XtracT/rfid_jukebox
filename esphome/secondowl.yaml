@@ -1,0 +1,7 @@
+substitutions:
+  name: blanchonbox
+  friendly_name: blanchonbox
+  ma_entity: media_player.blanchonbox
+
+packages:
+  base: !include jukebox.yaml
