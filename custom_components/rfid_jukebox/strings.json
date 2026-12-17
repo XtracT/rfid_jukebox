@@ -11,6 +11,9 @@
                     "ma_filesystem": "Music Assistant Filesystem Path"
                 }
             }
+        },
+        "abort": {
+            "already_configured": "This tag sensor already belongs to another jukebox."
         }
     },
     "options": {

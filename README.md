@@ -75,6 +75,8 @@ If Wi-Fi fails for 90 seconds, connect to the device name followed by ` Recovery
     *   **Music Assistant Filesystem ID**: The ID for your Music Assistant music source (e.g., `filesystem_local--tkx9ahNv`).
         *   **Tip**: To find this, set up a "local disk" music provider in Music Assistant. Then, go to **Browse > Filesystem** in the Music Assistant UI. The ID will be at the top of the page or in the URL.
 
+**More than one jukebox?** Add the integration once per jukebox, each with its own tag sensor and player. They all share the same tag mappings.
+
 ### Step 4: Map RFID Tags to Media
 
 1.  Scan an RFID tag. The `sensor.rfid_jukebox_last_tag` entity in Home Assistant will update with the tag's UID.
@@ -99,7 +101,7 @@ The firmware includes a software-based mute feature, perfect for controlling pla
 
 ### Mapping File
 
-Tag mappings are stored in `rfid_mappings.yaml` in your Home Assistant configuration directory. You can edit this file manually for advanced configuration.
+Tag mappings are stored in `rfid_mappings.yaml` in your Home Assistant configuration directory. You can edit this file manually for advanced configuration. Reload the integration to apply manual edits.
 
 ```yaml
 "01:23:45:67:89:AB":
