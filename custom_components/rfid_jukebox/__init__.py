@@ -23,6 +23,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
@@ -78,6 +79,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(
         DOMAIN, "map_tag", async_handle_map_tag, schema=MAP_TAG_SCHEMA
     )
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: JukeboxConfigEntry) -> bool:
+    """Preserve existing entity IDs when moving to per-jukebox unique IDs."""
+    if entry.version != 1:
+        return False
+    if entry.minor_version < 2:
+        registry = er.async_get(hass)
+        legacy = {
+            f"{DOMAIN}_{key}": f"{entry.entry_id}_{key}"
+            for key in ("map_tag_button", "media_type", "media_name_to_map", "alias")
+        }
+
+        @callback
+        def migrate(entity: er.RegistryEntry) -> dict[str, str] | None:
+            uid = legacy.get(entity.unique_id)
+            if entity.platform != DOMAIN or not uid:
+                return None
+            if registry.async_get_entity_id(entity.domain, DOMAIN, uid):
+                return None
+            return {"new_unique_id": uid}
+
+        await er.async_migrate_entries(hass, entry.entry_id, migrate)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
     return True
 
 
@@ -187,32 +213,35 @@ class RFIDJukebox:
             for listener in list(self._listeners):
                 listener()
 
+        # An unknown tag must never resume or pause unrelated audio.
+        if mapping is None or not mapping.name.strip():
+            self.current_tag = None
+            _LOGGER.warning("No media mapped for tag: %s", tag)
+            return
+
         is_same_tag = tag == self.current_tag
-        self.current_tag = tag
         if is_same_tag and self._player_state == STATE_PAUSED:
             await self._async_call_player("media_play")
         elif is_same_tag and self._player_state == STATE_PLAYING:
             # E.g. the owl lost Wi-Fi for a second: don't restart the story
             return
-        elif mapping is None:
-            _LOGGER.warning("Unmapped tag scanned: %s", tag)
-        elif not mapping.name:
-            _LOGGER.warning("No media name found for tag: %s", tag)
         else:
-            await self._async_play(mapping)
+            self.current_tag = None
+            if await self._async_play(mapping):
+                self.current_tag = tag
 
     @property
     def _player_state(self) -> str | None:
         state = self.hass.states.get(self.media_player)
         return state.state if state else None
 
-    async def _async_play(self, mapping: TagMapping) -> None:
+    async def _async_play(self, mapping: TagMapping) -> bool:
         """Start a mapped media from the beginning."""
         media_id = mapping.name.strip()
         if mapping.type is MediaType.FOLDER and not mapping.is_uri:
             if not self.ma_filesystem:
                 _LOGGER.error("Music Assistant filesystem ID is not configured.")
-                return
+                return False
             # Music Assistant expects "<filesystem>://folder/<path>"
             path = media_id.replace("\\", "/").lstrip("/")
             media_id = f"{self.ma_filesystem}://folder/{path}"
@@ -236,6 +265,9 @@ class RFIDJukebox:
                 media_id,
                 err,
             )
+
+            return False
+        return True
 
     async def _async_call_player(self, service: str) -> None:
         """Call a media_player service on this owl's player."""

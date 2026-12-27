@@ -2,7 +2,7 @@
 
 map_tag:
   name: Map Tag to Media
-  description: Creates a new mapping between an RFID tag ID and a media item (playlist or folder).
+  description: Creates a new mapping between an RFID tag ID and a media item.
   fields:
     tag_id:
       name: Tag ID

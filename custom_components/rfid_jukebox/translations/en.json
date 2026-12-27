@@ -16,6 +16,9 @@
         }
     },
     "options": {
+        "abort": {
+            "already_configured": "This tag sensor already belongs to another jukebox."
+        },
         "step": {
             "init": {
                 "title": "RFID Jukebox Options",
@@ -31,7 +34,7 @@
     "services": {
         "map_tag": {
             "name": "Map Tag to Media",
-            "description": "Creates a new mapping between an RFID tag ID and a media item (playlist or folder).",
+            "description": "Creates a new mapping between an RFID tag ID and a media item.",
             "fields": {
                 "tag_id": {
                     "name": "Tag ID",
