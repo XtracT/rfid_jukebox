@@ -36,11 +36,17 @@ class TagMapping:
         """Build from a YAML value, including the old `tag: playlist name` format."""
         if not isinstance(raw, dict):
             return cls(MediaType.PLAYLIST, str(raw or ""), tag_id)
+        raw_type = raw.get("type")
         return cls(
-            MediaType.FOLDER if raw.get("type") == MediaType.FOLDER else MediaType.PLAYLIST,
+            MediaType(raw_type) if raw_type in MediaType else MediaType.PLAYLIST,
             str(raw.get("name") or ""),
             str(raw.get("alias") or tag_id),
         )
+
+    @property
+    def is_uri(self) -> bool:
+        """A Music Assistant URI (e.g. `audible--abc://audiobook/123`) picks the exact source."""
+        return "://" in self.name
 
     def as_dict(self) -> dict[str, str]:
         """Return the YAML representation."""

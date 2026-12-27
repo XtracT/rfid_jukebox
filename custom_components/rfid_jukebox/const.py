@@ -17,3 +17,5 @@ class MediaType(StrEnum):
 
     PLAYLIST = "playlist"
     FOLDER = "folder"
+    ALBUM = "album"
+    AUDIOBOOK = "audiobook"

@@ -208,13 +208,13 @@ class RFIDJukebox:
 
     async def _async_play(self, mapping: TagMapping) -> None:
         """Start a mapped media from the beginning."""
-        media_id = mapping.name
-        if mapping.type is MediaType.FOLDER:
+        media_id = mapping.name.strip()
+        if mapping.type is MediaType.FOLDER and not mapping.is_uri:
             if not self.ma_filesystem:
                 _LOGGER.error("Music Assistant filesystem ID is not configured.")
                 return
             # Music Assistant expects "<filesystem>://folder/<path>"
-            path = mapping.name.strip().replace("\\", "/").lstrip("/")
+            path = media_id.replace("\\", "/").lstrip("/")
             media_id = f"{self.ma_filesystem}://folder/{path}"
 
         _LOGGER.info("Playing %s '%s' on %s", mapping.type, media_id, self.media_player)

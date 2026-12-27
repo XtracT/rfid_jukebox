@@ -7,7 +7,7 @@
                 "data": {
                     "tag_sensor": "Tag Sensor",
                     "media_player": "Media Player",
-                    "ma_filesystem": "Music Assistant Filesystem Path"
+                    "ma_filesystem": "Music Assistant local files provider ID"
                 }
             }
         },
@@ -23,7 +23,7 @@
                 "data": {
                     "tag_sensor": "Tag Sensor",
                     "media_player": "Media Player",
-                    "ma_filesystem": "Music Assistant Filesystem Path"
+                    "ma_filesystem": "Music Assistant local files provider ID"
                 }
             }
         }
@@ -39,11 +39,11 @@
                 },
                 "media_type": {
                     "name": "Media Type",
-                    "description": "The type of media to map (playlist or folder)."
+                    "description": "The type of media to map."
                 },
                 "media_name": {
                     "name": "Media Name",
-                    "description": "The name of the playlist or folder path to map."
+                    "description": "The name, folder path, or Music Assistant URI of the media to map."
                 },
                 "alias": {
                     "name": "Alias",

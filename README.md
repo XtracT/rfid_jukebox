@@ -114,6 +114,8 @@ Tag mappings are stored in `rfid_mappings.yaml` in your Home Assistant configura
   name: "audiobooks/stories_for_kids"
 ```
 
+Types: `playlist`, `album`, `audiobook` (looked up by name) and `folder` (a path in the local files provider set in the integration). To pick an exact item from a specific source, use its Music Assistant URI as the name, e.g. `audible--abc123://audiobook/B0XXXXXXX`.
+
 ---
 
 ## 🗺️ Roadmap

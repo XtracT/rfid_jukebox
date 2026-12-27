@@ -12,7 +12,7 @@ map_tag:
         text:
     media_type:
       name: Media Type
-      description: The type of media to map (playlist or folder).
+      description: The type of media to map.
       required: true
       default: "playlist"
       selector:
@@ -20,9 +20,11 @@ map_tag:
           options:
             - "playlist"
             - "folder"
+            - "album"
+            - "audiobook"
     media_name:
       name: Media Name
-      description: The name of the playlist or folder path to map.
+      description: The name, folder path, or Music Assistant URI of the media to map.
       required: true
       selector:
         text:
