@@ -44,7 +44,14 @@ This integration requires [HACS (Home Assistant Community Store)](https://hacs.x
 
 1.  Use the provided `esphome/jukebox.yaml` file.
 2.  Adjust the pin configuration in the YAML to match your wiring.
-3.  Compile and flash the firmware to your ESP32 using ESPHome.
+3.  Set `wifi_ssid`, `wifi_password` and `esphome_ap_password` in ESPHome Secrets. Generate a unique, random 20-character alphanumeric password for the recovery hotspot. Keep it separate from the home Wi-Fi password and out of Git.
+4.  Compile and flash with ESPHome 2026.11.0 or later. This configuration targets the 16 MB Louder ESP32-S3. Check flash size before using it on a different board.
+
+#### Network setup and recovery
+
+The player uses DHCP. When upgrading from a static address, reserve the device’s Wi-Fi MAC on the router first if you need to keep its address. Check the router lease after reboot. The RFID integration uses Home Assistant entity IDs.
+
+If Wi-Fi fails for 90 seconds, connect to the device name followed by ` Recovery` (default `rfid-jukebox Recovery`). Use the recovery password and open http://192.168.4.1/ if the portal does not appear. Select the new network and enter its password. Update ESPHome Secrets too so a future USB flash keeps the new network.
 
 ### Step 2: Install the RFID Jukebox Integration
 

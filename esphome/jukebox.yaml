@@ -12,15 +12,14 @@ substitutions:
   btn_prev_pin: GPIO21   # <- wire this button to GND + this GPIO
   btn_next_pin: GPIO7   # <- wire this button to GND + this GPIO
   ma_entity: media_player.owlbox-ma # CHANGE THIS
+  audio_buffer_duration: 100ms
   default_volume: "0.5"
   
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  min_version: 2025.8.0
+  min_version: 2026.11.0
   name_add_mac_suffix: false
-  platformio_options:
-    board_build.flash_mode: dio
   # Importnant! Play sound on boot required for DAC to capture clock signal and enable DSP configuration
   # If any of the DSP configs are sent before clock signal, they are simply ignored. This applies to EQ and Mixer controls
   on_boot:
@@ -32,11 +31,12 @@ esp32:
   board: esp32-s3-devkitc-1
   variant: ESP32S3
   flash_size: 16MB
+  flash_mode: dio
+  cpu_frequency: 240MHz
   framework:
     type: esp-idf
     version: recommended
     sdkconfig_options:
-      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
       CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
       CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
       CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB: "y"
@@ -56,15 +56,12 @@ logger:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-#  ap:
-#    ssid: "$name Hotspot"
-#    password: !secret esphome_ap_password
-  power_save_mode: none   # lowers latency/jitter for streaming
-  manual_ip:
-    static_ip: 192.168.1.160
-    gateway: 192.168.1.1
-    subnet: 255.255.255.0
-    dns1: 192.168.1.1
+  # Use DHCP. Reserve the device MAC on the router for a stable address.
+  power_save_mode: none
+  ap:
+    ssid: "${name} Recovery"
+    password: !secret esphome_ap_password
+    ap_timeout: 90s
 
 captive_portal:
 
@@ -84,9 +81,9 @@ psram:
 #   enable_ipv6: true
 
 external_components:
-  - source: github://mrtoy-me/esphome-tas5805m@main
+  - source: github://mrtoy-me/esphome-tas5805m@530222bd9a0858526e701fca9544dafece77cfb7
     components: [ tas5805m ]
-    refresh: 60s
+    refresh: never
   # - source: github://c-MM/esphome-snapclient
   #   components: [ snapclient ]
   #   refresh: 0s
@@ -138,7 +135,7 @@ speaker:
     channel: stereo
     sample_rate: 48000
     timeout: never
-    buffer_duration: 100ms
+    buffer_duration: ${audio_buffer_duration}
 
   - platform: mixer
     id: mixer_speaker_id
@@ -195,26 +192,41 @@ media_player:
             switch.is_off: enable_louder
           then:
             switch.turn_on: enable_louder
-          
+      - if:
+          condition:
+            not:
+              script.is_running: handle_announcement
+          then:
+            - script.execute: handle_announcement
+
+script:
+  # Overlapping announcements share one saved music volume.
+  - id: handle_announcement
+    mode: single
+    then:
       - lambda: id(current_volume) = id(tas5805m_dac).volume();
-
       - mixer_speaker.apply_ducking:
-            id: media_spk_mixer_input
-            decibel_reduction: 40
-            duration: 0.0s
-      - wait_until:
-            media_player.is_announcing:
-      - delay: 0.75s
+          id: media_spk_mixer_input
+          decibel_reduction: 40
+          duration: 0s
+      # Drain music queued before ducking, but don't delay an idle player.
+      - if:
+          condition:
+            not:
+              speaker.is_stopped: media_spk_mixer_input
+          then:
+            - delay: ${audio_buffer_duration}
       - lambda: id(tas5805m_dac).set_volume(id(announce_volume).state / 100);
-
       - wait_until:
-          not:
-            media_player.is_announcing:
-      - mixer_speaker.apply_ducking:
-            id: media_spk_mixer_input
-            decibel_reduction: 0
-            duration: 1.0s
+          and:
+            - not:
+                media_player.is_announcing: louder_mediaplayer
+            - speaker.is_stopped: announcement_spk_mixer_input
       - lambda: id(tas5805m_dac).set_volume(id(current_volume));
+      - mixer_speaker.apply_ducking:
+          id: media_spk_mixer_input
+          decibel_reduction: 0
+          duration: 1s
 
 switch:
   - platform: tas5805m
