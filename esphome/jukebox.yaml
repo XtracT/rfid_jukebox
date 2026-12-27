@@ -12,6 +12,7 @@ substitutions:
   btn_prev_pin: GPIO21   # <- wire this button to GND + this GPIO
   btn_next_pin: GPIO7   # <- wire this button to GND + this GPIO
   ma_entity: media_player.owlbox-ma # CHANGE THIS
+  audio_buffer_duration: 100ms
   default_volume: "0.5"
   
 esphome:
@@ -137,7 +138,7 @@ speaker:
     channel: stereo
     sample_rate: 48000
     timeout: never
-    buffer_duration: 100ms
+    buffer_duration: ${audio_buffer_duration}
 
   - platform: mixer
     id: mixer_speaker_id
@@ -194,26 +195,41 @@ media_player:
             switch.is_off: enable_louder
           then:
             switch.turn_on: enable_louder
-          
+      - if:
+          condition:
+            not:
+              script.is_running: handle_announcement
+          then:
+            - script.execute: handle_announcement
+
+script:
+  # Overlapping announcements share one saved music volume.
+  - id: handle_announcement
+    mode: single
+    then:
       - lambda: id(current_volume) = id(tas5805m_dac).volume();
-
       - mixer_speaker.apply_ducking:
-            id: media_spk_mixer_input
-            decibel_reduction: 40
-            duration: 0.0s
-      - wait_until:
-            media_player.is_announcing:
-      - delay: 0.75s
+          id: media_spk_mixer_input
+          decibel_reduction: 40
+          duration: 0s
+      # Drain music queued before ducking, but don't delay an idle player.
+      - if:
+          condition:
+            not:
+              speaker.is_stopped: media_spk_mixer_input
+          then:
+            - delay: ${audio_buffer_duration}
       - lambda: id(tas5805m_dac).set_volume(id(announce_volume).state / 100);
-
       - wait_until:
-          not:
-            media_player.is_announcing:
-      - mixer_speaker.apply_ducking:
-            id: media_spk_mixer_input
-            decibel_reduction: 0
-            duration: 1.0s
+          and:
+            - not:
+                media_player.is_announcing: louder_mediaplayer
+            - speaker.is_stopped: announcement_spk_mixer_input
       - lambda: id(tas5805m_dac).set_volume(id(current_volume));
+      - mixer_speaker.apply_ducking:
+          id: media_spk_mixer_input
+          decibel_reduction: 0
+          duration: 1s
 
 switch:
   - platform: tas5805m
