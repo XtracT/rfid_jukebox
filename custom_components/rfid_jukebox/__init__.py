@@ -1,10 +1,11 @@
 """The RFID Jukebox integration."""
 import logging
+import re
 
 from homeassistant.core import HomeAssistant, State
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers import event
-from homeassistant.const import STATE_IDLE, STATE_OFF, STATE_PAUSED, STATE_PLAYING
+from homeassistant.const import STATE_PAUSED, STATE_PLAYING, STATE_UNAVAILABLE
 
 
 from .const import (
@@ -16,6 +17,17 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+def playlist_media_id(name: str) -> str:
+    """Resolve explicit Spotify playlist references without searching by title."""
+    name = name.strip()
+    match = re.fullmatch(
+        r"(?:https://open[.]spotify[.]com/(?:intl-[a-zA-Z-]+/)?playlist/|spotify:playlist:)"
+        r"([a-zA-Z0-9]{22})/?(?:[?#].*)?",
+        name,
+    )
+    return f"spotify://playlist/{match[1]}" if match else name
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up RFID Jukebox from a config entry."""
@@ -89,7 +101,7 @@ class RFIDJukebox:
     async def async_tag_changed_handler(self, event_data):
         """Handle state changes for the RFID tag sensor."""
         new_state = event_data.data.get("new_state")
-        if not new_state:
+        if not new_state or new_state.state == STATE_UNAVAILABLE:
             return
 
         new_tag = new_state.state
@@ -127,47 +139,33 @@ class RFIDJukebox:
                     if self.media_type_entity:
                         self.media_type_entity.update_option("folder")
 
-            # If it's the same tag, decide whether to resume or restart.
-            if self.current_tag == new_tag:
-                media_player_entity_id = self.config[CONF_MEDIA_PLAYER]
-                media_player_state = self.hass.states.get(media_player_entity_id)
-
-                if media_player_state and media_player_state.state == STATE_PAUSED:
-                    await self.async_resume_playback()
-                else:
-                    # If the player is idle, off, or in any other state,
-                    # treat it as a new request to play from the beginning.
-                    _LOGGER.info("Player is not paused, restarting media for tag %s", new_tag)
-                    if new_tag in self.mappings:
-                        mapping = self.mappings[new_tag]
-                        media_type = mapping.get("type", "playlist")
-                        media_name = mapping.get("name")
-                        if media_name:
-                            if media_type == "folder":
-                                await self.async_start_new_folder(media_name)
-                            else:
-                                await self.async_start_new_playlist(media_name)
-            # Otherwise, it's a new media.
+            mapping = self.mappings.get(new_tag)
+            if isinstance(mapping, dict):
+                media_type = mapping.get("type", "playlist")
+                media_name = mapping.get("name")
             else:
-                self.current_tag = new_tag
-                if new_tag in self.mappings:
-                    mapping = self.mappings[new_tag]
-                    if isinstance(mapping, dict):
-                        media_type = mapping.get("type", "playlist")
-                        media_name = mapping.get("name")
-                    else:
-                        media_type = "playlist"
-                        media_name = mapping
+                media_type = "playlist"
+                media_name = mapping
 
-                    if media_name:
-                        if media_type == "folder":
-                            await self.async_start_new_folder(media_name)
-                        else:
-                            await self.async_start_new_playlist(media_name)
-                    else:
-                        _LOGGER.warning("No media name found for tag: %s", new_tag)
-                else:
-                    _LOGGER.warning("Unmapped tag scanned: %s", new_tag)
+            if not media_name or not str(media_name).strip():
+                self.current_tag = None
+                _LOGGER.warning("No media mapped for tag: %s", new_tag)
+                return
+
+            if self.current_tag == new_tag:
+                player = self.hass.states.get(self.config[CONF_MEDIA_PLAYER])
+                if player and player.state == STATE_PAUSED:
+                    await self.async_resume_playback()
+                    return
+
+            # Never resume the previous queue after a rejected play request.
+            self.current_tag = new_tag
+            if media_type == "folder":
+                started = await self.async_start_new_folder(media_name)
+            else:
+                started = await self.async_start_new_playlist(media_name)
+            if not started and self.current_tag == new_tag:
+                self.current_tag = None
         # Tag is removed
         else:
             if self.current_tag:
@@ -179,8 +177,9 @@ class RFIDJukebox:
                     await self.async_pause_player()
                 # We don't clear current_tag here, so we can resume it later
 
-    async def async_start_new_playlist(self, playlist_name: str):
+    async def async_start_new_playlist(self, playlist_name: str) -> bool:
         """Start a new playlist from the beginning."""
+        playlist_name = playlist_media_id(str(playlist_name))
         _LOGGER.info("Starting new playlist '%s'", playlist_name)
         from homeassistant.exceptions import HomeAssistantError
 
@@ -203,15 +202,17 @@ class RFIDJukebox:
                 playlist_name,
                 err,
             )
+            return False
+        return True
 
-    async def async_start_new_folder(self, folder_name: str):
-        """HACK: play a Music Assistant folder now (hardcoded filesystem + device)."""
+    async def async_start_new_folder(self, folder_name: str) -> bool:
+        """Play a folder from the configured Music Assistant filesystem."""
         from homeassistant.exceptions import HomeAssistantError
 
         filesystem = self.config.get(CONF_MA_FILESYSTEM)
         if not filesystem:
             _LOGGER.error("Music Assistant filesystem ID is not configured.")
-            return
+            return False
 
         # Build "<filesystem>://folder/<path>"
         path = str(folder_name).strip().lstrip("/\\").replace("\\", "/")
@@ -232,6 +233,8 @@ class RFIDJukebox:
             )
         except HomeAssistantError as err:
             _LOGGER.error("MA folder play failed (%s): %s", media_id, err)
+            return False
+        return True
 
     async def async_resume_playback(self):
         """Resume the currently paused media player."""
