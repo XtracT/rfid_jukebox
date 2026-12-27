@@ -17,10 +17,8 @@ substitutions:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  min_version: 2025.8.0
+  min_version: 2026.11.0
   name_add_mac_suffix: false
-  platformio_options:
-    board_build.flash_mode: dio
   # Importnant! Play sound on boot required for DAC to capture clock signal and enable DSP configuration
   # If any of the DSP configs are sent before clock signal, they are simply ignored. This applies to EQ and Mixer controls
   on_boot:
@@ -32,11 +30,12 @@ esp32:
   board: esp32-s3-devkitc-1
   variant: ESP32S3
   flash_size: 16MB
+  flash_mode: dio
+  cpu_frequency: 240MHz
   framework:
     type: esp-idf
     version: recommended
     sdkconfig_options:
-      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
       CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
       CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
       CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB: "y"
@@ -84,9 +83,9 @@ psram:
 #   enable_ipv6: true
 
 external_components:
-  - source: github://mrtoy-me/esphome-tas5805m@main
+  - source: github://mrtoy-me/esphome-tas5805m@530222bd9a0858526e701fca9544dafece77cfb7
     components: [ tas5805m ]
-    refresh: 60s
+    refresh: never
   # - source: github://c-MM/esphome-snapclient
   #   components: [ snapclient ]
   #   refresh: 0s
