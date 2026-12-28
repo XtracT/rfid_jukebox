@@ -16,7 +16,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the select platform from a config entry."""
-    async_add_entities([MediaTypeSelect(entry.runtime_data), LibraryResult(entry.runtime_data)])
+    box = entry.runtime_data
+    async_add_entities([
+        MediaTypeSelect(box), LibraryResult(box), ShuffleSelect(box), RepeatSelect(box)
+    ])
 
 
 class MediaTypeSelect(JukeboxEntity, SelectEntity):
@@ -62,3 +65,37 @@ class LibraryResult(JukeboxEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         self._jukebox.library.choose(option)
+
+
+class ShuffleSelect(JukeboxEntity, SelectEntity):
+    """Edit the scanned figure's draft without changing a running queue."""
+
+    _attr_options = ["Default", "On", "Off"]
+
+    def __init__(self, box: RFIDJukebox) -> None:
+        super().__init__(box, "shuffle", "Shuffle", "mdi:shuffle")
+
+    @property
+    def current_option(self) -> str:
+        return {None: "Default", True: "On", False: "Off"}[self._jukebox.draft.shuffle]
+
+    async def async_select_option(self, option: str) -> None:
+        self._jukebox.draft.shuffle = {"Default": None, "On": True, "Off": False}[option]
+        self._jukebox.notify()
+
+
+class RepeatSelect(JukeboxEntity, SelectEntity):
+    """Repeat the queue as a whole, if requested."""
+
+    _attr_options = ["Default", "Off", "All"]
+
+    def __init__(self, box: RFIDJukebox) -> None:
+        super().__init__(box, "repeat", "Repeat", "mdi:repeat")
+
+    @property
+    def current_option(self) -> str:
+        return (self._jukebox.draft.repeat or "default").capitalize()
+
+    async def async_select_option(self, option: str) -> None:
+        self._jukebox.draft.repeat = None if option == "Default" else option.lower()
+        self._jukebox.notify()

@@ -32,6 +32,8 @@ class TagMapping:
     alias: str = ""
     media_id: str = ""
     enabled: bool = True
+    shuffle: bool | None = None
+    repeat: str | None = None
 
     @classmethod
     def from_raw(cls, tag_id: str, raw: object) -> TagMapping:
@@ -39,12 +41,17 @@ class TagMapping:
         if not isinstance(raw, dict):
             return cls(MediaType.PLAYLIST, str(raw or ""), tag_id)
         raw_type = raw.get("type")
+        repeat = raw.get("repeat")
+        if repeat is False:  # YAML also parses unquoted off as false.
+            repeat = "off"
         return cls(
             MediaType(raw_type) if raw_type in MediaType else MediaType.PLAYLIST,
             str(raw.get("name") or ""),
             str(raw.get("alias") or tag_id),
             str(raw.get("media_id") or "").strip(),
             raw.get("enabled", True) is not False,
+            raw.get("shuffle") if isinstance(raw.get("shuffle"), bool) else None,
+            repeat if repeat in ("all", "off") else None,
         )
 
     @property
@@ -59,6 +66,10 @@ class TagMapping:
             data["media_id"] = self.media_id
         if not self.enabled:
             data["enabled"] = False
+        if self.shuffle is not None:
+            data["shuffle"] = self.shuffle
+        if self.repeat is not None:
+            data["repeat"] = self.repeat
         return data
 
 
@@ -142,7 +153,7 @@ class MappingStore:
                 mapping = TagMapping.from_raw(tag_id, previous)
                 mapping.enabled = enabled
             extra = dict(previous) if isinstance(previous, dict) else {}
-            for key in ("media_id", "enabled"):
+            for key in ("media_id", "enabled", "shuffle", "repeat"):
                 extra.pop(key, None)
             data = {**extra, **mapping.as_dict()}
             # A normal save must never silently re-enable a disabled figure.

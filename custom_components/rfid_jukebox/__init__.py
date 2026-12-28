@@ -1,6 +1,7 @@
 """The RFID Jukebox integration."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 import logging
 import re
@@ -53,6 +54,8 @@ MAP_TAG_SCHEMA = vol.Schema(
         vol.Required("media_name"): cv.string,
         vol.Optional("media_id"): cv.string,
         vol.Optional("alias"): cv.string,
+        vol.Optional("shuffle"): cv.boolean,
+        vol.Optional("repeat"): vol.In(["off", "all"]),
     }
 )
 
@@ -88,6 +91,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 call.data["media_name"],
                 call.data.get("alias", ""),
                 call.data.get("media_id", ""),
+                shuffle=call.data.get("shuffle"),
+                repeat=call.data.get("repeat"),
             ),
         )
 
@@ -186,6 +191,9 @@ class RFIDJukebox:
         self.media_player: str = config[CONF_MEDIA_PLAYER]
         self.ma_filesystem: str | None = config.get(CONF_MA_FILESYSTEM)
         self.last_tag: str | None = None
+        self._scan_lock = asyncio.Lock()
+        self._shuffle_on = False
+        self._repeat_all = False
         self.active_tag: str | None = None
         self.current_tag: str | None = None
         # What the mapping controls show in the UI
@@ -233,6 +241,11 @@ class RFIDJukebox:
 
     async def async_tag_changed_handler(self, event: Event[EventStateChangedData]) -> None:
         """Handle state changes for the RFID tag sensor."""
+        # Keep a slow repeat command from reaching the next figure's queue.
+        async with self._scan_lock:
+            await self._handle_scan(event)
+
+    async def _handle_scan(self, event: Event[EventStateChangedData]) -> None:
         new_state = event.data["new_state"]
         # An offline owl tells us nothing about the tag
         if new_state is None or new_state.state == STATE_UNAVAILABLE:
@@ -297,18 +310,34 @@ class RFIDJukebox:
             media_id = f"{self.ma_filesystem}://folder/{path}"
 
         _LOGGER.info("Playing %s '%s' on %s", mapping.type, media_id, self.media_player)
+        # Default leaves an untouched player alone. Clear overrides this reader
+        # enabled so the next book does not inherit a playlist's settings.
+        shuffle = mapping.shuffle
+        if shuffle is None and self._shuffle_on:
+            shuffle = False
+        repeat = mapping.repeat or ("off" if self._repeat_all else None)
+        data = {
+            "entity_id": self.media_player,
+            "media_id": media_id,
+            "media_type": mapping.type.value,
+        }
+        if shuffle is not None:
+            data["shuffle"] = shuffle
         try:
-            await self.hass.services.async_call(
-                "music_assistant",
-                "play_media",
-                {
-                    "entity_id": self.media_player,
-                    "media_id": media_id,
-                    "media_type": mapping.type.value,
-                },
-                blocking=True,
-            )
-        except HomeAssistantError as err:
+            try:
+                await self.hass.services.async_call(
+                    "music_assistant", "play_media", data, blocking=True
+                )
+            except vol.Invalid as err:
+                # Earlier action schemas can reject shuffle before dispatch.
+                if shuffle is None or "shuffle" not in err.path:
+                    raise
+                await self.hass.services.async_call(
+                    "music_assistant", "play_media",
+                    {k: v for k, v in data.items() if k != "shuffle"}, blocking=True,
+                )
+                shuffle = await self._set_shuffle(shuffle)
+        except (HomeAssistantError, vol.Invalid) as err:
             _LOGGER.error(
                 "Error playing %s '%s': %s. Check that it exists in Music Assistant.",
                 mapping.type,
@@ -317,7 +346,31 @@ class RFIDJukebox:
             )
 
             return False
+        if shuffle is not None:
+            self._shuffle_on = shuffle
+        if repeat is not None:
+            try:
+                await self.hass.services.async_call(
+                    "media_player", "repeat_set",
+                    {"entity_id": self.media_player, "repeat": repeat}, blocking=True,
+                )
+            except (HomeAssistantError, vol.Invalid) as err:
+                _LOGGER.warning("Cannot set repeat on %s: %s", self.media_player, err)
+            else:
+                self._repeat_all = repeat == "all"
         return True
+
+    async def _set_shuffle(self, shuffle: bool) -> bool | None:
+        """Best effort for older Music Assistant versions."""
+        try:
+            await self.hass.services.async_call(
+                "media_player", "shuffle_set",
+                {"entity_id": self.media_player, "shuffle": shuffle}, blocking=True,
+            )
+        except (HomeAssistantError, vol.Invalid) as err:
+            _LOGGER.warning("Cannot set shuffle on %s: %s", self.media_player, err)
+            return None
+        return shuffle
 
     async def _async_call_player(self, service: str) -> None:
         """Call a media_player service on this owl's player."""

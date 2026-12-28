@@ -87,6 +87,24 @@ If Wi-Fi fails for 90 seconds, connect to the device name followed by ` Recovery
 
 ---
 
+### Shuffle and repeat per figure
+
+Scan the figure, choose **Shuffle** and **Repeat**, then press **Map scanned tag to media**.
+The choices apply on the next fresh start. Resuming a paused figure keeps its queue.
+
+| Control | Choices |
+| --- | --- |
+| Shuffle | Default, On (random order), Off (original order) |
+| Repeat | Default, All (loop the whole queue), Off (stop at the end) |
+
+**Default** leaves the player alone unless this reader turned the option on for a
+previous figure during the current integration session. In that case it switches
+the option off. Choose **Off** explicitly for a book that should always play in order,
+even after a restart. Both settings are optional and shared with the figure.
+
+For the `rfid_jukebox.map_tag` action, use `shuffle: true` or `shuffle: false`
+and `repeat: "all"` or `repeat: "off"`. Omit a setting for Default.
+
 ### Find a library item
 
 Scan a figure and select a playlist, album or audiobook. Enter a title in **Library search**
@@ -164,7 +182,7 @@ Types: `playlist`, `album`, `audiobook` (looked up by name) and `folder` (a path
 ## Collaborators
 
 - [Petter Hoem Sletsjøe (@petterhs)](https://github.com/petterhs/rfid_jukebox/commit/4e44530) developed the library search, mapping controls and shared update notifications that inspired this integration’s implementation.
-- [Isabelle Barrette (@isaaaaaaaaaa)](https://github.com/isaaaaaaaaaa) added shared RFID mappings for multiple jukeboxes, album and audiobook playback, and Music Assistant URI support.
+- [Isabelle Barrette (@isaaaaaaaaaa)](https://github.com/isaaaaaaaaaa) added shared RFID mappings for multiple jukeboxes, album and audiobook playback, and Music Assistant URI support. Her [shuffle implementation](https://github.com/isaaaaaaaaaa/rfid_jukebox/commit/da73c7c) inspired per-figure shuffle.
 - [@Dza-byte](https://github.com/Dza-byte) added the GPIO configuration for the rotary encoder button in [#1](https://github.com/XtracT/rfid_jukebox/pull/1).
 - [@jmta](https://github.com/jmta) updated the integration settings for newer Home Assistant versions in [#3](https://github.com/XtracT/rfid_jukebox/pull/3).
 - [@DieterKoblenz](https://github.com/DieterKoblenz) reported the Spotify playlist issue and [@jtweaver](https://github.com/jtweaver) shared the playlist ID workaround in [#4](https://github.com/XtracT/rfid_jukebox/issues/4).
