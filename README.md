@@ -136,6 +136,13 @@ Types: `playlist`, `album`, `audiobook` (looked up by name) and `folder` (a path
 
 ---
 
+## Collaborators
+
+- [Isabelle Barrette (@isaaaaaaaaaa)](https://github.com/isaaaaaaaaaa) added shared RFID mappings for multiple jukeboxes, album and audiobook playback, and Music Assistant URI support.
+- [@Dza-byte](https://github.com/Dza-byte) added the GPIO configuration for the rotary encoder button in [#1](https://github.com/XtracT/rfid_jukebox/pull/1).
+- [@jmta](https://github.com/jmta) updated the integration settings for newer Home Assistant versions in [#3](https://github.com/XtracT/rfid_jukebox/pull/3).
+- [@DieterKoblenz](https://github.com/DieterKoblenz) reported the Spotify playlist issue and [@jtweaver](https://github.com/jtweaver) shared the playlist ID workaround in [#4](https://github.com/XtracT/rfid_jukebox/issues/4).
+
 ## 🤝 Contributing
 
 PRs and issues are welcome! Feel free to add support for other boards, improve documentation, or enhance playback reliability.
