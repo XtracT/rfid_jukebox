@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import logging
+import re
 
 import voluptuous as vol
 
@@ -57,6 +58,17 @@ MAP_TAG_SCHEMA = vol.Schema(
 MAPPING_STORE: HassKey[MappingStore] = HassKey(DOMAIN)
 
 type JukeboxConfigEntry = ConfigEntry[RFIDJukebox]
+
+
+def playlist_media_id(name: str) -> str:
+    """Resolve explicit Spotify playlist references without searching by title."""
+    name = name.strip()
+    match = re.fullmatch(
+        r"(?:https://open[.]spotify[.]com/(?:intl-[a-zA-Z-]+/)?playlist/|spotify:playlist:)"
+        r"([a-zA-Z0-9]{22})/?(?:[?#].*)?",
+        name,
+    )
+    return f"spotify://playlist/{match[1]}" if match else name
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -226,9 +238,9 @@ class RFIDJukebox:
             # E.g. the owl lost Wi-Fi for a second: don't restart the story
             return
         else:
-            self.current_tag = None
-            if await self._async_play(mapping):
-                self.current_tag = tag
+            self.current_tag = tag
+            if not await self._async_play(mapping) and self.current_tag == tag:
+                self.current_tag = None
 
     @property
     def _player_state(self) -> str | None:
@@ -238,7 +250,9 @@ class RFIDJukebox:
     async def _async_play(self, mapping: TagMapping) -> bool:
         """Start a mapped media from the beginning."""
         media_id = mapping.name.strip()
-        if mapping.type is MediaType.FOLDER and not mapping.is_uri:
+        if mapping.type is MediaType.PLAYLIST:
+            media_id = playlist_media_id(media_id)
+        elif mapping.type is MediaType.FOLDER and not mapping.is_uri:
             if not self.ma_filesystem:
                 _LOGGER.error("Music Assistant filesystem ID is not configured.")
                 return False

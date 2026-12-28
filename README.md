@@ -87,6 +87,17 @@ If Wi-Fi fails for 90 seconds, connect to the device name followed by ` Recovery
 
 ---
 
+### Spotify playlists
+
+Select `playlist` and paste the full Spotify playlist share link into **Media Name**.
+You can also use `spotify:playlist:<id>` or `spotify://playlist/<id>`.
+The integration sends the exact playlist ID to Music Assistant. Existing playlist
+names still work. If two playlists have similar names, use the link to select one.
+
+If the logs show an unmapped tag, check that its UID matches the mapping exactly
+and reload the integration after manual edits to `rfid_mappings.yaml`.
+Spotify must be available to the configured Music Assistant player.
+
 ## ⚙️ Advanced Details
 
 ### How It Works
