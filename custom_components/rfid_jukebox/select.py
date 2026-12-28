@@ -16,7 +16,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the select platform from a config entry."""
-    async_add_entities([MediaTypeSelect(entry.runtime_data)])
+    async_add_entities([MediaTypeSelect(entry.runtime_data), LibraryResult(entry.runtime_data)])
 
 
 class MediaTypeSelect(JukeboxEntity, SelectEntity):
@@ -35,5 +35,30 @@ class MediaTypeSelect(JukeboxEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Change the media type."""
-        self._jukebox.draft.type = MediaType(option)
-        self.async_write_ha_state()
+        if self._jukebox.draft.type != option:
+            self._jukebox.draft.type = MediaType(option)
+            self._jukebox.draft.media_id = ""
+            self._jukebox.library.reset()
+            self._jukebox.notify()
+
+
+class LibraryResult(JukeboxEntity, SelectEntity):
+    """Choose a result without writing the mapping until explicitly saved."""
+
+    def __init__(self, box: RFIDJukebox) -> None:
+        super().__init__(box, "library_result", "Library result", "mdi:playlist-music")
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._jukebox.library.results)
+
+    @property
+    def available(self) -> bool:
+        return bool(self._jukebox.library.results)
+
+    @property
+    def current_option(self) -> str | None:
+        return self._jukebox.library.selected
+
+    async def async_select_option(self, option: str) -> None:
+        self._jukebox.library.choose(option)

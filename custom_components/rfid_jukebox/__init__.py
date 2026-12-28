@@ -7,7 +7,7 @@ import re
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     STATE_PAUSED,
     STATE_PLAYING,
@@ -22,7 +22,7 @@ from homeassistant.core import (
     ServiceCall,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
@@ -38,10 +38,11 @@ from .const import (
     MediaType,
 )
 from .helpers import MappingStore, TagMapping, get_config
+from .library import LibrarySearch
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.BUTTON, Platform.SELECT, Platform.TEXT]
+PLATFORMS = [Platform.BUTTON, Platform.SELECT, Platform.TEXT, Platform.SENSOR, Platform.SWITCH]
 NO_TAG_STATES = {"", "none", STATE_UNKNOWN}
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -50,6 +51,7 @@ MAP_TAG_SCHEMA = vol.Schema(
         vol.Required("tag_id"): cv.string,
         vol.Optional("media_type", default=MediaType.PLAYLIST): vol.Coerce(MediaType),
         vol.Required("media_name"): cv.string,
+        vol.Optional("media_id"): cv.string,
         vol.Optional("alias"): cv.string,
     }
 )
@@ -85,9 +87,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 call.data["media_type"],
                 call.data["media_name"],
                 call.data.get("alias", ""),
+                call.data.get("media_id", ""),
             ),
         )
 
+    async def async_change(call: ServiceCall) -> None:
+        await async_update_mapping(hass, call.data["tag_id"], call.data.get("enabled"))
+
+    tag_schema = vol.Schema({vol.Required("tag_id"): cv.string})
+    hass.services.async_register(DOMAIN, "unmap_tag", async_change, schema=tag_schema)
+    hass.services.async_register(
+        DOMAIN, "set_mapping_enabled", async_change,
+        schema=tag_schema.extend({vol.Required("enabled"): cv.boolean}),
+    )
     hass.services.async_register(
         DOMAIN, "map_tag", async_handle_map_tag, schema=MAP_TAG_SCHEMA
     )
@@ -145,23 +157,21 @@ async def update_listener(hass: HomeAssistant, entry: JukeboxConfigEntry) -> Non
 
 async def async_map_tag(hass: HomeAssistant, tag_id: str | None, mapping: TagMapping) -> None:
     """Map a tag to a media item for all jukeboxes."""
-    if not tag_id or not mapping.name:
-        _LOGGER.error(
-            "Cannot map tag. Tag ID or Media Name is missing. Tag: '%s', Media: '%s'",
-            tag_id,
-            mapping.name,
-        )
-        return
+    if not mapping.name.strip():
+        raise ServiceValidationError("Enter a media name before saving.")
+    mapping.alias = mapping.alias or tag_id or ""
+    mapping.media_id = mapping.media_id.strip()
+    await async_update_mapping(hass, tag_id, mapping)
 
-    mapping.alias = mapping.alias or tag_id
-    _LOGGER.info("Mapping tag '%s' to %s '%s'", tag_id, mapping.type, mapping.name)
-    if not await hass.data[MAPPING_STORE].async_set(tag_id, mapping):
-        return
 
-    entry: JukeboxConfigEntry
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is ConfigEntryState.LOADED:
-            entry.runtime_data.async_forget_tag(tag_id)
+async def async_update_mapping(
+    hass: HomeAssistant, tag_id: str | None, change: TagMapping | bool | None
+) -> None:
+    """Apply one shared edit, surfacing validation and storage failures in HA."""
+    if not tag_id or tag_id.strip().lower() in NO_TAG_STATES | {STATE_UNAVAILABLE}:
+        raise ServiceValidationError("Scan a tag or specify its UID first.")
+    if not await hass.data[MAPPING_STORE].async_set(tag_id, change):
+        raise HomeAssistantError("Could not update the tag. Check the UID and mapping file.")
 
 
 class RFIDJukebox:
@@ -176,14 +186,19 @@ class RFIDJukebox:
         self.media_player: str = config[CONF_MEDIA_PLAYER]
         self.ma_filesystem: str | None = config.get(CONF_MA_FILESYSTEM)
         self.last_tag: str | None = None
+        self.active_tag: str | None = None
         self.current_tag: str | None = None
         # What the mapping controls show in the UI
         self.draft = TagMapping()
+        self.library = LibrarySearch(self)
         self._listeners: set[Callable[[], None]] = set()
 
     @callback
     def async_start(self) -> None:
         """Start listening to the tag sensor."""
+        self.entry.async_on_unload(
+            self.hass.data[MAPPING_STORE].subscribe(self.async_mapping_changed)
+        )
         self.entry.async_on_unload(
             async_track_state_change_event(
                 self.hass, self.tag_sensor, self.async_tag_changed_handler
@@ -197,10 +212,24 @@ class RFIDJukebox:
         return lambda: self._listeners.discard(listener)
 
     @callback
-    def async_forget_tag(self, tag_id: str) -> None:
+    def notify(self) -> None:
+        """Refresh only this reader's entities."""
+        for listener in tuple(self._listeners):
+            listener()
+
+    @property
+    def saved_mapping(self) -> TagMapping | None:
+        return self.hass.data[MAPPING_STORE].get(self.last_tag) if self.last_tag else None
+
+    @callback
+    def async_mapping_changed(self, tag_id: str) -> None:
         """Make the next scan of this tag start its media from the beginning."""
         if self.current_tag == tag_id:
             self.current_tag = None
+        if tag_id == self.last_tag:
+            self.draft = self.saved_mapping or TagMapping()
+            self.library.reset()
+            self.notify()
 
     async def async_tag_changed_handler(self, event: Event[EventStateChangedData]) -> None:
         """Handle state changes for the RFID tag sensor."""
@@ -213,19 +242,26 @@ class RFIDJukebox:
         _LOGGER.debug("%s changed to: %s", self.tag_sensor, tag)
 
         if tag.lower() in NO_TAG_STATES:
+            self.active_tag = None
+            self.library.reset()
+            self.notify()
             # current_tag is kept, so the same tag can resume later
             if self.current_tag and self._player_state == STATE_PLAYING:
                 await self._async_call_player("media_pause")
             return
 
+        self.active_tag = tag
         mapping = self.hass.data[MAPPING_STORE].get(tag)
         if tag != self.last_tag:
             self.last_tag = tag
             self.draft = mapping or TagMapping()
-            for listener in list(self._listeners):
-                listener()
+            self.library.reset()
+        self.notify()
 
         # An unknown tag must never resume or pause unrelated audio.
+        if mapping and not mapping.enabled:
+            self.current_tag = None
+            return
         if mapping is None or not mapping.name.strip():
             self.current_tag = None
             _LOGGER.warning("No media mapped for tag: %s", tag)
@@ -249,7 +285,7 @@ class RFIDJukebox:
 
     async def _async_play(self, mapping: TagMapping) -> bool:
         """Start a mapped media from the beginning."""
-        media_id = mapping.name.strip()
+        media_id = (mapping.media_id or mapping.name).strip()
         if mapping.type is MediaType.PLAYLIST:
             media_id = playlist_media_id(media_id)
         elif mapping.type is MediaType.FOLDER and not mapping.is_uri:
