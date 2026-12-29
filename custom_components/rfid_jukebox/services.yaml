@@ -34,3 +34,34 @@ map_tag:
       required: false
       selector:
         text:
+
+    media_id:
+      name: Media ID
+      description: Exact Music Assistant URI to play instead of looking up the display name.
+      selector:
+        text:
+
+unmap_tag:
+  name: Remove tag mapping
+  description: Delete the specified UID from the shared mapping file for all jukeboxes.
+  fields:
+    tag_id:
+      name: Tag UID
+      required: true
+      selector:
+        text:
+
+set_mapping_enabled:
+  name: Enable or disable a tag
+  description: Change playback permission for this UID on all jukeboxes.
+  fields:
+    tag_id:
+      name: Tag UID
+      required: true
+      selector:
+        text:
+    enabled:
+      name: Enabled
+      required: true
+      selector:
+        boolean:

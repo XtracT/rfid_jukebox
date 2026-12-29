@@ -87,6 +87,31 @@ If Wi-Fi fails for 90 seconds, connect to the device name followed by ` Recovery
 
 ---
 
+### Find a library item
+
+Scan a figure and select a playlist, album or audiobook. Enter a title in **Library search**
+and press **Search Music Assistant**. Leave the search blank to browse up to 25 items.
+Choose a **Library result**, then press **Map scanned tag to media** to save.
+Search alone never changes a mapping or starts playback.
+
+The saved `name` is the display title. The optional `media_id` stores the exact Music
+Assistant URI. Editing the name or media type manually clears the selected URI.
+Existing names, Spotify links and manual folder paths keep working without a search.
+
+### Manage shared figures
+
+**Active RFID tag** shows the UID while the figure is present. **Active mapping**
+shows its saved title, Disabled or Unmapped. Removing the figure clears both sensors.
+The editing controls retain the last scanned tag. Saving a change updates every
+reader displaying that tag, replacing any unsaved edits for the same tag.
+
+- Turn **Mapping enabled** off to ignore future scans on all jukeboxes. Turn it back
+  on to restore playback. This switch leaves the current audio alone.
+- For automations, call `rfid_jukebox.set_mapping_enabled` with `tag_id` and `enabled`.
+- To permanently remove a mapping from every reader, open **Developer Tools → Actions**,
+  choose `rfid_jukebox.unmap_tag` and enter the exact `tag_id`. This leaves the media
+  itself in Music Assistant.
+
 ### Spotify playlists
 
 Select `playlist` and paste the full Spotify playlist share link into **Media Name**.
@@ -138,6 +163,7 @@ Types: `playlist`, `album`, `audiobook` (looked up by name) and `folder` (a path
 
 ## Collaborators
 
+- [Petter Hoem Sletsjøe (@petterhs)](https://github.com/petterhs/rfid_jukebox/commit/4e44530) developed the library search, mapping controls and shared update notifications that inspired this integration’s implementation.
 - [Isabelle Barrette (@isaaaaaaaaaa)](https://github.com/isaaaaaaaaaa) added shared RFID mappings for multiple jukeboxes, album and audiobook playback, and Music Assistant URI support.
 - [@Dza-byte](https://github.com/Dza-byte) added the GPIO configuration for the rotary encoder button in [#1](https://github.com/XtracT/rfid_jukebox/pull/1).
 - [@jmta](https://github.com/jmta) updated the integration settings for newer Home Assistant versions in [#3](https://github.com/XtracT/rfid_jukebox/pull/3).
