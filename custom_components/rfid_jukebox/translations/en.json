@@ -7,12 +7,18 @@
                 "data": {
                     "tag_sensor": "Tag Sensor",
                     "media_player": "Media Player",
-                    "ma_filesystem": "Music Assistant Filesystem Path"
+                    "ma_filesystem": "Music Assistant local files provider ID"
                 }
             }
+        },
+        "abort": {
+            "already_configured": "This tag sensor already belongs to another jukebox."
         }
     },
     "options": {
+        "abort": {
+            "already_configured": "This tag sensor already belongs to another jukebox."
+        },
         "step": {
             "init": {
                 "title": "RFID Jukebox Options",
@@ -20,7 +26,7 @@
                 "data": {
                     "tag_sensor": "Tag Sensor",
                     "media_player": "Media Player",
-                    "ma_filesystem": "Music Assistant Filesystem Path"
+                    "ma_filesystem": "Music Assistant local files provider ID"
                 }
             }
         }
@@ -28,7 +34,7 @@
     "services": {
         "map_tag": {
             "name": "Map Tag to Media",
-            "description": "Creates a new mapping between an RFID tag ID and a media item (playlist or folder).",
+            "description": "Creates a new mapping between an RFID tag ID and a media item.",
             "fields": {
                 "tag_id": {
                     "name": "Tag ID",
@@ -36,11 +42,11 @@
                 },
                 "media_type": {
                     "name": "Media Type",
-                    "description": "The type of media to map (playlist or folder)."
+                    "description": "The type of media to map."
                 },
                 "media_name": {
                     "name": "Media Name",
-                    "description": "The name of the playlist or folder path to map."
+                    "description": "The name, folder path, or Music Assistant URI of the media to map."
                 },
                 "alias": {
                     "name": "Alias",

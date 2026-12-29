@@ -10,7 +10,7 @@ The Owlbox is a simple, kid-proof jukebox powered by an ESP32, a PN532 RFID read
 
 ## ✨ Features
 
--   **Tap-to-Play:** Present an RFID tag to start playing a Music Assistant folder or playlist.
+-   **Tap-to-Play:** Present an RFID tag to start playing a Music Assistant folder, playlist, album or audiobook.
 -   **Auto-Pause:** Remove the tag, and the music pauses.
 -   **Smart Resume:** Present the same tag to resume, or a new tag to play new media.
 -   **Tactile Controls:** A rotary encoder controls volume, and buttons handle previous/next track.
@@ -70,18 +70,20 @@ If Wi-Fi fails for 90 seconds, connect to the device name followed by ` Recovery
 1.  Go to **Settings > Devices & Services**.
 2.  Click **Add Integration** and search for **RFID Jukebox**.
 3.  In the configuration window, select the following entities:
-    *   **RFID Tag Sensor**: The sensor created by ESPHome that reports the RFID tag UID (e.g., `text_sensor.rfid_jukebox_tag`).
+    *   **RFID Tag Sensor**: The sensor created by ESPHome that reports the RFID tag UID (e.g., `sensor.rfid_jukebox_tag`).
     *   **Music Assistant Player**: The media player entity for your jukebox (e.g., `media_player.jukebox_*`).
     *   **Music Assistant Filesystem ID**: The ID for your Music Assistant music source (e.g., `filesystem_local--tkx9ahNv`).
         *   **Tip**: To find this, set up a "local disk" music provider in Music Assistant. Then, go to **Browse > Filesystem** in the Music Assistant UI. The ID will be at the top of the page or in the URL.
 
+**More than one jukebox?** Add the integration once per jukebox, each with its own tag sensor and player. They all share the same tag mappings.
+
 ### Step 4: Map RFID Tags to Media
 
-1.  Scan an RFID tag. The `sensor.rfid_jukebox_last_tag` entity in Home Assistant will update with the tag's UID.
-2.  In the integration's configuration UI, select the media type (`playlist` or `folder`).
+1.  Scan an RFID tag on the jukebox you want to use.
+2.  On that jukebox’s Home Assistant device page, choose `playlist`, `folder`, `album` or `audiobook`.
 3.  Enter the name of the media (e.g., "Kids Party Time" or "audiobooks/stories_for_kids").
 4.  Optionally, enter a friendly alias for the tag (e.g., "Snoopy").
-5.  Press the **Map Tag** button to save the mapping.
+5.  Press the **Map scanned tag to media** button to save the mapping.
 
 ---
 
@@ -110,7 +112,7 @@ The firmware includes a software-based mute feature, perfect for controlling pla
 
 ### Mapping File
 
-Tag mappings are stored in `rfid_mappings.yaml` in your Home Assistant configuration directory. You can edit this file manually for advanced configuration.
+Tag mappings are stored in `rfid_mappings.yaml` in your Home Assistant configuration directory. You can edit this file manually for advanced configuration. Reload the integration to apply manual edits.
 
 ```yaml
 "01:23:45:67:89:AB":
@@ -123,6 +125,8 @@ Tag mappings are stored in `rfid_mappings.yaml` in your Home Assistant configura
   name: "audiobooks/stories_for_kids"
 ```
 
+Types: `playlist`, `album`, `audiobook` (looked up by name) and `folder` (a path in the local files provider set in the integration). To pick an exact item from a specific source, use its Music Assistant URI as the name, e.g. `audible--abc123://audiobook/B0XXXXXXX`.
+
 ---
 
 ## 🗺️ Roadmap
@@ -131,6 +135,13 @@ Tag mappings are stored in `rfid_mappings.yaml` in your Home Assistant configura
 -   Test with **snapclient**.
 
 ---
+
+## Collaborators
+
+- [Isabelle Barrette (@isaaaaaaaaaa)](https://github.com/isaaaaaaaaaa) added shared RFID mappings for multiple jukeboxes, album and audiobook playback, and Music Assistant URI support.
+- [@Dza-byte](https://github.com/Dza-byte) added the GPIO configuration for the rotary encoder button in [#1](https://github.com/XtracT/rfid_jukebox/pull/1).
+- [@jmta](https://github.com/jmta) updated the integration settings for newer Home Assistant versions in [#3](https://github.com/XtracT/rfid_jukebox/pull/3).
+- [@DieterKoblenz](https://github.com/DieterKoblenz) reported the Spotify playlist issue and [@jtweaver](https://github.com/jtweaver) shared the playlist ID workaround in [#4](https://github.com/XtracT/rfid_jukebox/issues/4).
 
 ## 🤝 Contributing
 

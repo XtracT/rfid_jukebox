@@ -1,23 +1,34 @@
 """Playback contracts for RFID Jukebox, including issue #4."""
+import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+import yaml
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.rfid_jukebox import RFIDJukebox
+from custom_components.rfid_jukebox import MAPPING_STORE, RFIDJukebox, async_setup
 
 PLAYLIST = "37i9dQZF1DXcBWIGoYBM5M"
 PLAYER = "media_player.test"
 
 
 @pytest.fixture
-def box():
-    hass = Mock()
+def box(tmp_path):
+    hass = Mock(data={}, async_add_executor_job=asyncio.to_thread)
+    hass.config.path.return_value = str(tmp_path / "rfid_mappings.yaml")
+    hass.config_entries.async_entries.return_value = []
     hass.services.async_call = AsyncMock()
     hass.states.get.return_value.state = "idle"
-    entry = SimpleNamespace(data={"media_player": PLAYER, "ma_filesystem": "local"})
+    entry = SimpleNamespace(options={}, data={"tag_sensor": "sensor.tag", "media_player": PLAYER, "ma_filesystem": "local"})
     return RFIDJukebox(hass, entry)
+
+
+async def seed(box, mappings):
+    Path(box.hass.config.path()).write_text(yaml.safe_dump(mappings))
+    await async_setup(box.hass, {})
+    await box.hass.data[MAPPING_STORE].async_load()
 
 
 async def scan(box, tag):
@@ -42,17 +53,17 @@ def calls(box):
     ("https://example.org/playlist/7", "https://example.org/playlist/7"),
 ])
 async def test_exact_playlist_selection(box, name, expected):
-    box.mappings = {"A": {"type": "playlist", "name": name}}
+    await seed(box, {"A": {"type": "playlist", "name": name}})
     await scan(box, "A")
     assert calls(box) == [("music_assistant", "play_media", {
         "entity_id": PLAYER, "media_type": "playlist", "media_id": expected,
     })]
-    assert box.mappings["A"]["name"] == name
+    assert box.hass.data[MAPPING_STORE].get("A").name == name
 
 
 @pytest.mark.asyncio
 async def test_pause_resume_switch_and_legacy_restart(box):
-    box.mappings = {"A": "Legacy", "B": {"type": "folder", "name": "/books/kids"}}
+    await seed(box, {"A": "Legacy", "B": {"type": "folder", "name": "/books/kids"}})
     await scan(box, "A")
     box.hass.states.get.return_value.state = "playing"
     await scan(box, "unavailable")
@@ -71,7 +82,7 @@ async def test_pause_resume_switch_and_legacy_restart(box):
 
 @pytest.mark.asyncio
 async def test_failed_switch_retries_instead_of_resuming_previous_playlist(box):
-    box.mappings = {"A": "First", "B": {"type": "playlist", "name": "Second"}}
+    await seed(box, {"A": "First", "B": {"type": "playlist", "name": "Second"}})
     await scan(box, "A")
     box.hass.states.get.return_value.state = "paused"
     box.hass.services.async_call.side_effect = [HomeAssistantError("not found"), None]
@@ -83,7 +94,7 @@ async def test_failed_switch_retries_instead_of_resuming_previous_playlist(box):
 @pytest.mark.asyncio
 async def test_unmapped_tag_does_not_control_other_audio(box):
     box.hass.states.get.return_value.state = "playing"
-    await scan(box, "X")
+    await seed(box, {})
     await scan(box, "Unknown")
     box.hass.states.get.return_value.state = "paused"
     await scan(box, "X")
@@ -92,10 +103,10 @@ async def test_unmapped_tag_does_not_control_other_audio(box):
 
 @pytest.mark.asyncio
 async def test_switch_while_paused_and_ignore_wifi_disconnect(box):
-    box.mappings = {
+    await seed(box, {
         "A": {"name": "First", "type": "playlist"},
         "B": {"name": f"spotify:playlist:{PLAYLIST}", "type": "playlist"},
-    }
+    })
     await scan(box, "A")
     box.hass.states.get.return_value.state = "paused"
     await scan(box, "B")
@@ -106,8 +117,8 @@ async def test_switch_while_paused_and_ignore_wifi_disconnect(box):
 
 @pytest.mark.asyncio
 async def test_missing_filesystem_cannot_resume_another_queue(box):
-    box.config.pop("ma_filesystem")
-    box.mappings = {"F": {"name": "books", "type": "folder"}}
+    box.ma_filesystem = None
+    await seed(box, {"F": {"name": "books", "type": "folder"}})
     box.hass.states.get.return_value.state = "paused"
     await scan(box, "F")
     await scan(box, "F")
@@ -116,15 +127,22 @@ async def test_missing_filesystem_cannot_resume_another_queue(box):
 
 @pytest.mark.asyncio
 async def test_mapping_service_round_trip(box, tmp_path):
-    import asyncio
-    from custom_components.rfid_jukebox.helpers import load_mappings
-
-    path = tmp_path / "rfid_mappings.yaml"
-    box.hass.config.path.return_value = str(path)
-    box.hass.async_add_executor_job = asyncio.to_thread
-    await box.async_map_tag_service(SimpleNamespace(data={
+    await async_setup(box.hass, {})
+    registered = box.hass.services.async_register.call_args
+    assert registered.args[:2] == ("rfid_jukebox", "map_tag")
+    data = registered.kwargs["schema"]({
         "tag_id": "04-AA-BB-CC-DD-EE-FF", "media_name": "Music #1", "alias": "My tag",
-    }))
-    assert load_mappings(box.hass, str(path)) == {
+    })
+    await registered.args[2](SimpleNamespace(data=data))
+    assert yaml.safe_load((tmp_path / "rfid_mappings.yaml").read_text()) == {
         "04-AA-BB-CC-DD-EE-FF": {"name": "Music #1", "type": "playlist", "alias": "My tag"}
     }
+
+
+@pytest.mark.asyncio
+async def test_folder_uri_without_default_filesystem(box):
+    box.ma_filesystem = None
+    uri = "local://folder/books"
+    await seed(box, {"F": {"name": uri, "type": "folder"}})
+    await scan(box, "F")
+    assert calls(box)[0][2]["media_id"] == uri
