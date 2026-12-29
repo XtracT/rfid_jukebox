@@ -41,6 +41,20 @@ map_tag:
       selector:
         text:
 
+    shuffle:
+      name: Shuffle
+      description: Play in random order. Omit for the default.
+      selector:
+        boolean:
+    repeat:
+      name: Repeat
+      description: Repeat the entire queue or turn repeat off. Omit for the default.
+      selector:
+        select:
+          options:
+            - "off"
+            - "all"
+
 unmap_tag:
   name: Remove tag mapping
   description: Delete the specified UID from the shared mapping file for all jukeboxes.
